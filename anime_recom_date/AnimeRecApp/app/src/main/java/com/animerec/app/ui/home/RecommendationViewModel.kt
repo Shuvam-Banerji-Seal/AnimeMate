@@ -84,6 +84,23 @@ class RecommendationViewModel(application: Application) : AndroidViewModel(appli
     private val _resetStackPosition = SingleLiveEvent<Unit>()
     val resetStackPosition: LiveData<Unit> = _resetStackPosition
 
+    /**
+     * Index of the card on top of the stack. Kept here because the fragment's
+     * view (and its layout manager) is rebuilt whenever the user opens Details
+     * or switches tabs, and without it the deck restarts at the first card.
+     */
+    var stackTopPosition = 0
+
+    /**
+     * Each "load more" asks for a slightly bigger batch. The engine caches
+     * results by (user, limit, time slot), so asking for 10 every time got the
+     * same cached 10 back, all duplicates, and the feed ran dry after one page.
+     */
+    private val fetchRound = java.util.concurrent.atomic.AtomicInteger(0)
+
+    private fun nextPageSize(): Int =
+        (10 + 10 * fetchRound.getAndIncrement()).coerceAtMost(100)
+
     // ── Undo ────────────────────────────────────────────────────────────
     /** The last swipe, retained so it can be reversed. Null once undone. */
     @Volatile private var lastSwipe: Swipe? = null
@@ -102,7 +119,10 @@ class RecommendationViewModel(application: Application) : AndroidViewModel(appli
     private data class Swipe(
         val content: AnimeContent,
         val interaction: RecommendationEngine.InteractionType
-    )
+    ) {
+        /** The MAL write for this swipe; undo waits for it so it can't run first. */
+        var write: Job? = null
+    }
     
     init {
         // Start background prefetching of recommendations
@@ -291,7 +311,7 @@ class RecommendationViewModel(application: Application) : AndroidViewModel(appli
                 val user = userResource.data
                 
                 // Get more recommendations
-                val newRecommendationsResource = recommendationEngine.getRecommendations(user, 10)
+                val newRecommendationsResource = recommendationEngine.getRecommendations(user, nextPageSize())
                 
                 if (newRecommendationsResource is Resource.Success) {
                     val newRecommendations = newRecommendationsResource.data
@@ -354,14 +374,15 @@ class RecommendationViewModel(application: Application) : AndroidViewModel(appli
      * Records a LIKE interaction AND updates the MAL list status.
      */
     fun addToWatchlist(content: AnimeContent) {
-        rememberSwipe(content, RecommendationEngine.InteractionType.LIKE)
+        val swipe = rememberSwipe(content, RecommendationEngine.InteractionType.LIKE)
         recordInteraction(content, RecommendationEngine.InteractionType.LIKE)
-        viewModelScope.launch {
+        swipe.write = viewModelScope.launch {
             try {
-                when (content.type) {
+                val result = when (content.type) {
                     ContentType.ANIME -> repository.updateAnimeStatus(content.id, "plan_to_watch")
                     ContentType.MANGA, ContentType.NOVEL -> repository.updateMangaStatus(content.id, "plan_to_read")
                 }
+                reportFailedWrite(result, content)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to add to watchlist on MAL", e)
                 ErrorLogManager.logEvent(TAG, "ERROR", "Watchlist add failed: ${e.message}")
@@ -374,9 +395,9 @@ class RecommendationViewModel(application: Application) : AndroidViewModel(appli
      * Records a DISLIKE interaction AND stores the "not interested" flag.
      */
     fun markAsNotInterested(content: AnimeContent) {
-        rememberSwipe(content, RecommendationEngine.InteractionType.DISLIKE)
+        val swipe = rememberSwipe(content, RecommendationEngine.InteractionType.DISLIKE)
         recordInteraction(content, RecommendationEngine.InteractionType.DISLIKE)
-        viewModelScope.launch {
+        swipe.write = viewModelScope.launch {
             try {
                 repository.markAsNotInterested(content.id, content.type)
             } catch (e: Exception) {
@@ -391,14 +412,15 @@ class RecommendationViewModel(application: Application) : AndroidViewModel(appli
      * Records a SUPER_LIKE interaction AND sets the MAL status to completed.
      */
     fun markAsWatched(content: AnimeContent) {
-        rememberSwipe(content, RecommendationEngine.InteractionType.SUPER_LIKE)
+        val swipe = rememberSwipe(content, RecommendationEngine.InteractionType.SUPER_LIKE)
         recordInteraction(content, RecommendationEngine.InteractionType.SUPER_LIKE)
-        viewModelScope.launch {
+        swipe.write = viewModelScope.launch {
             try {
-                when (content.type) {
+                val result = when (content.type) {
                     ContentType.ANIME -> repository.updateAnimeStatus(content.id, "completed")
                     ContentType.MANGA, ContentType.NOVEL -> repository.updateMangaStatus(content.id, "completed")
                 }
+                reportFailedWrite(result, content)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to mark as completed on MAL", e)
                 ErrorLogManager.logEvent(TAG, "ERROR", "Mark completed failed: ${e.message}")
@@ -416,9 +438,25 @@ class RecommendationViewModel(application: Application) : AndroidViewModel(appli
         recordInteraction(content, RecommendationEngine.InteractionType.VIEW_DETAILS)
     }
 
-    private fun rememberSwipe(content: AnimeContent, interaction: RecommendationEngine.InteractionType) {
-        lastSwipe = Swipe(content, interaction)
+    private fun rememberSwipe(
+        content: AnimeContent,
+        interaction: RecommendationEngine.InteractionType
+    ): Swipe {
+        val swipe = Swipe(content, interaction)
+        lastSwipe = swipe
         _undoAvailable.postValue(true)
+        return swipe
+    }
+
+    /**
+     * A swipe that failed to reach MyAnimeList used to fail silently, so the
+     * card left the stack but never showed up on the user's list.
+     */
+    private fun reportFailedWrite(result: Resource<*>, content: AnimeContent) {
+        if (result is Resource.Error) {
+            ErrorLogManager.logEvent(TAG, "ERROR", "MAL write failed for ${content.contentKey}")
+            _message.postValue("Couldn't save \"${content.title}\" to MyAnimeList. Undo and try again.")
+        }
     }
 
     /**
@@ -436,6 +474,9 @@ class RecommendationViewModel(application: Application) : AndroidViewModel(appli
         _undoAvailable.postValue(false)
 
         viewModelScope.launch {
+            // A quick undo could reach MAL before the swipe's own write did,
+            // and then the write landed afterwards and re-added the entry.
+            swipe.write?.join()
             val content = swipe.content
             val result: Resource<Boolean> = try {
                 when (swipe.interaction) {
@@ -483,6 +524,7 @@ class RecommendationViewModel(application: Application) : AndroidViewModel(appli
                 allRecommendations = emptyList()
                 prefetchedRecommendations.clear()
                 exhausted = false
+                fetchRound.set(0)
                 loadRecommendations()
             } catch (e: Exception) {
                 Log.e(TAG, "Error refreshing recommendations", e)
@@ -515,7 +557,7 @@ class RecommendationViewModel(application: Application) : AndroidViewModel(appli
                 val user = userResource.data
                 
                 // Get recommendations
-                val recommendationsResource = recommendationEngine.getRecommendations(user, 10)
+                val recommendationsResource = recommendationEngine.getRecommendations(user, nextPageSize())
                 
                 if (recommendationsResource is Resource.Success) {
                     // Add to prefetched list, avoiding duplicates. Dedupe

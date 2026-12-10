@@ -119,7 +119,8 @@ class HistoryAdapter(
     
     class HistoryDiffCallback : DiffUtil.ItemCallback<AnimeContent>() {
         override fun areItemsTheSame(oldItem: AnimeContent, newItem: AnimeContent): Boolean {
-            return oldItem.id == newItem.id
+            // contentKey, not id: anime and manga IDs overlap.
+            return oldItem.contentKey == newItem.contentKey
         }
         
         override fun areContentsTheSame(oldItem: AnimeContent, newItem: AnimeContent): Boolean {

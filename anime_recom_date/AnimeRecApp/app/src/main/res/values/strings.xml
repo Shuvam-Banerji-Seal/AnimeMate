@@ -43,7 +43,9 @@
     <string name="save_and_start">Save &amp; Start Discovering</string>
     
     <!-- Home Screen -->
-    <string name="no_recommendations">No recommendations available.\nTry adjusting your preferences.</string>
+    <string name="no_recommendations">No recommendations right now.\nTry other genres in your preferences, or tap here to try again.</string>
+    <string name="home_all_caught_up">You're all caught up.\nTap here for a fresh batch.</string>
+    <string name="home_load_failed">%1$s\nTap here to try again.</string>
     <string name="anime_cover">Anime cover image</string>
     <string name="undo">Undo</string>
     <string name="undo_last_swipe">Undo last swipe</string>
@@ -91,4 +93,12 @@
     <string name="error_loading">Error loading content</string>
     <string name="error_network">Network error. Please check your connection.</string>
     <string name="error_auth">Authentication failed. Please try again.</string>
+    <string name="content_type_anime">Anime</string>
+    <string name="content_type_manga">Manga</string>
+    <string name="content_type_novels">Novels</string>
+    <string name="history_status_completed">Completed</string>
+    <string name="history_status_watching">Watching</string>
+    <string name="history_status_reading">Reading</string>
+    <string name="history_status_on_hold">On hold</string>
+    <string name="history_status_dropped">Dropped</string>
 </resources>

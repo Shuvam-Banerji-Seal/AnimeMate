@@ -21,6 +21,9 @@ import com.animerec.app.data.Resource
 import com.animerec.app.models.AnimeContent
 import com.animerec.app.models.ContentType
 import com.animerec.app.util.ErrorLogManager
+import com.animerec.app.util.SingleLiveEvent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -33,14 +36,34 @@ class WatchlistViewModel(application: Application) : AndroidViewModel(applicatio
     
     private val _watchlistItems = MutableLiveData<Resource<List<AnimeContent>>>(Resource.Loading)
     val watchlistItems: LiveData<Resource<List<AnimeContent>>> = _watchlistItems
+
+    /** One-off messages for the user, such as a status change that failed. */
+    private val _message = SingleLiveEvent<String>()
+    val message: LiveData<String> = _message
+
+    /**
+     * Selected tab. Kept here because the fragment's view is rebuilt when the
+     * user comes back from Details, which used to reset it to Anime.
+     */
+    var selectedTab = 0
+
+    private var loadJob: Job? = null
+    private var lastType: ContentType? = null
+
+    /** True once a list has been requested, so a rebuilt view doesn't reload it. */
+    fun hasLoaded(): Boolean = lastType != null
     
     /**
      * Load watchlist for specific content type.
      */
     fun loadWatchlist(contentType: ContentType) {
+        // Only the newest request may update the screen; a slow response for
+        // the previous tab used to overwrite the current one.
+        loadJob?.cancel()
+        lastType = contentType
         _watchlistItems.value = Resource.Loading
         
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             try {
                 val result = when (contentType) {
                     ContentType.ANIME -> repository.getAnimeWatchlist()
@@ -49,6 +72,8 @@ class WatchlistViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 
                 _watchlistItems.value = result
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading watchlist", e)
                 ErrorLogManager.logEvent(TAG, "ERROR", "Watchlist load failed: ${e.message}")
@@ -69,8 +94,11 @@ class WatchlistViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 
                 if (result is Resource.Success) {
-                    // Refresh the watchlist to reflect changes
-                    loadWatchlist(content.type)
+                    // Refresh the list on screen. Using content.type could
+                    // switch a manga tab over to a different list.
+                    loadWatchlist(lastType ?: content.type)
+                } else if (result is Resource.Error) {
+                    _message.value = "Couldn't update \"${content.title}\": ${result.message}"
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error updating status", e)

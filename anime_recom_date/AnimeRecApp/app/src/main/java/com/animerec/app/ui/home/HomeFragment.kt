@@ -116,12 +116,21 @@ class HomeFragment : Fragment(), CardStackListener {
                     showLoading(false)
                     
                     if (resource.data.isEmpty()) {
+                        emptyStateText?.setText(R.string.no_recommendations)
                         emptyStateText?.visibility = View.VISIBLE
                         cardStackView?.visibility = View.GONE
                     } else {
                         emptyStateText?.visibility = View.GONE
                         cardStackView?.visibility = View.VISIBLE
-                        adapter?.submitList(resource.data)
+                        // A fresh adapter means the view was just rebuilt
+                        // (back from Details, tab switch, rotation). Put the
+                        // stack back on the card the user was looking at
+                        // instead of starting the deck over at card 0.
+                        val freshAdapter = (adapter?.itemCount ?: 0) == 0
+                        adapter?.submitList(resource.data) {
+                            if (freshAdapter) restoreStackPosition(resource.data.size)
+                            updateStackExhaustedState()
+                        }
                         
                         // Check if we should show the tutorial
                         showSwipeTutorialIfNeeded()
@@ -134,7 +143,7 @@ class HomeFragment : Fragment(), CardStackListener {
                     
                     // If we have no recommendations, show empty state
                     if ((adapter?.itemCount ?: 0) == 0) {
-                        emptyStateText?.text = resource.message
+                        emptyStateText?.text = getString(R.string.home_load_failed, resource.message)
                         emptyStateText?.visibility = View.VISIBLE
                         cardStackView?.visibility = View.GONE
                     }
@@ -172,8 +181,17 @@ class HomeFragment : Fragment(), CardStackListener {
         // into the *old* list. Left alone, the stack shows the wrong card and
         // the next swipe records against the wrong item.
         viewModel.resetStackPosition.observe(viewLifecycleOwner) {
+            viewModel.stackTopPosition = 0
             layoutManager?.topPosition = 0
             cardStackView?.scrollToPosition(0)
+        }
+
+        // When every card has been swiped, the stack is empty but nothing
+        // said so. The empty-state text doubles as a refresh button.
+        emptyStateText?.setOnClickListener {
+            if (viewModel.recommendations.value !is Resource.Loading) {
+                viewModel.refreshRecommendations()
+            }
         }
 
         // Undo the last swipe
@@ -190,8 +208,12 @@ class HomeFragment : Fragment(), CardStackListener {
             Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
         }
 
-        // Load initial recommendations
-        viewModel.loadRecommendations()
+        // Load initial recommendations. The ViewModel outlives this view, so
+        // when the view is rebuilt the list is already there; reloading it
+        // would swap in a new deck and throw away the user's place.
+        if (viewModel.recommendations.value !is Resource.Success) {
+            viewModel.loadRecommendations()
+        }
     }
     
     /**
@@ -228,6 +250,31 @@ class HomeFragment : Fragment(), CardStackListener {
             .build()
         layoutManager?.setRewindAnimationSetting(setting)
         cardStackView?.rewind()
+    }
+
+    /** Move the stack back to the card the user had reached before the view was rebuilt. */
+    private fun restoreStackPosition(size: Int) {
+        val position = viewModel.stackTopPosition.coerceIn(0, size)
+        if (position == 0) return
+        layoutManager?.topPosition = position
+        cardStackView?.scrollToPosition(position)
+    }
+
+    /**
+     * Show the "all caught up" state once the user has swiped past the last
+     * card, and hide it again when more cards arrive or a swipe is undone.
+     */
+    private fun updateStackExhaustedState() {
+        val count = adapter?.itemCount ?: 0
+        val top = layoutManager?.topPosition ?: 0
+        if (count == 0) return // Empty and error states are handled by the observer.
+        val exhausted = top >= count
+        if (exhausted) {
+            emptyStateText?.setText(R.string.home_all_caught_up)
+            emptyStateText?.visibility = View.VISIBLE
+        } else {
+            emptyStateText?.visibility = View.GONE
+        }
     }
 
     private fun updateUndoVisibility() {
@@ -269,6 +316,7 @@ class HomeFragment : Fragment(), CardStackListener {
         if (swipedPosition < 0 || swipedPosition >= currentAdapter.itemCount) return
         
         val swipedItem = currentAdapter.currentList[swipedPosition]
+        viewModel.stackTopPosition = currentLayoutManager.topPosition
         
         when (direction) {
             Direction.Right -> {
@@ -312,10 +360,12 @@ class HomeFragment : Fragment(), CardStackListener {
         if (currentLayoutManager.topPosition >= currentAdapter.itemCount - 3) {
             viewModel.loadMoreRecommendations()
         }
+        updateStackExhaustedState()
     }
     
     override fun onCardRewound() {
-        // Handle card rewound (undo) if needed
+        viewModel.stackTopPosition = layoutManager?.topPosition ?: 0
+        updateStackExhaustedState()
     }
     
     override fun onCardCanceled() {
