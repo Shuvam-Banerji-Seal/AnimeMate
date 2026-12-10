@@ -27,4 +27,6 @@
 
     <!-- Splash background -->
     <color name="splash_background">#FF5D4037</color>
+
+    <color name="rating_star">#FFFFC107</color>
 </resources>

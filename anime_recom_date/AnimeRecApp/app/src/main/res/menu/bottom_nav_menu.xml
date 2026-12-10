@@ -4,7 +4,7 @@
     <item
         android:id="@+id/homeFragment"
         android:icon="@drawable/ic_home"
-        android:title="Home" />
+        android:title="@string/nav_home" />
     <item
         android:id="@+id/searchFragment"
         android:icon="@drawable/ic_search"
@@ -12,13 +12,13 @@
     <item
         android:id="@+id/watchlistFragment"
         android:icon="@drawable/ic_watchlist"
-        android:title="Watchlist" />
+        android:title="@string/nav_watchlist" />
     <item
         android:id="@+id/historyFragment"
         android:icon="@drawable/ic_history"
-        android:title="History" />
+        android:title="@string/nav_history" />
     <item
         android:id="@+id/profileFragment"
         android:icon="@drawable/ic_person"
-        android:title="Profile" />
+        android:title="@string/nav_profile" />
 </menu>

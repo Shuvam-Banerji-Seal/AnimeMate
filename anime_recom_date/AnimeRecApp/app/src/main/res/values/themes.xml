@@ -21,6 +21,15 @@
         <item name="colorOnSurface">@color/on_surface_light</item>
         <item name="colorSurfaceVariant">@color/surface_variant_light</item>
         <item name="colorOnSurfaceVariant">@color/on_surface_variant_light</item>
+        <!-- Surface containers. Without these, Material 3 falls back to its
+             default lavender tints for cards, the bottom bar and dialogs. -->
+        <item name="colorSurfaceContainerLowest">#FFFFFFFF</item>
+        <item name="colorSurfaceContainerLow">@color/card_light</item>
+        <item name="colorSurfaceContainer">@color/bottom_nav_light</item>
+        <item name="colorSurfaceContainerHigh">#FFF8EADB</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_variant_light</item>
+        <item name="colorSurfaceBright">@color/surface_light</item>
+        <item name="colorSurfaceDim">#FFE8DCCF</item>
         <!-- Outline -->
         <item name="colorOutline">#FFBCAAA4</item>
         <item name="colorOutlineVariant">#FFD7CCC8</item>

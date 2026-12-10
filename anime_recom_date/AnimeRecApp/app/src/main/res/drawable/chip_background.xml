@@ -2,6 +2,7 @@
 <!-- Author: Shuvam Banerji Seal | AnimeMate | MIT License -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#E0E0E0" />
+    <!-- Theme colour so the chip reads in dark mode too (was a fixed light grey). -->
+    <solid android:color="?attr/colorSurfaceVariant" />
     <corners android:radius="16dp" />
 </shape>

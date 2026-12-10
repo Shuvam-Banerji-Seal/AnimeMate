@@ -21,6 +21,15 @@
         <item name="colorOnSurface">@color/on_surface_dark</item>
         <item name="colorSurfaceVariant">@color/surface_variant_dark</item>
         <item name="colorOnSurfaceVariant">@color/on_surface_variant_dark</item>
+        <!-- Surface containers. Without these, Material 3 falls back to its
+             default purple-grey tints for cards, the bottom bar and dialogs. -->
+        <item name="colorSurfaceContainerLowest">#FF120D0A</item>
+        <item name="colorSurfaceContainerLow">#FF221A14</item>
+        <item name="colorSurfaceContainer">@color/card_dark</item>
+        <item name="colorSurfaceContainerHigh">#FF342820</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_variant_dark</item>
+        <item name="colorSurfaceBright">#FF42352C</item>
+        <item name="colorSurfaceDim">@color/surface_dark</item>
         <!-- Outline — warm brown tints -->
         <item name="colorOutline">#FF8D6E63</item>
         <item name="colorOutlineVariant">#FF3E2E24</item>

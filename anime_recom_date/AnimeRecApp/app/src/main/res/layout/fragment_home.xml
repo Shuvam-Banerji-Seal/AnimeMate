@@ -28,7 +28,7 @@
             style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="All"
+            android:text="@string/home_filter_all"
             android:checked="true" />
 
         <com.google.android.material.chip.Chip
@@ -36,21 +36,21 @@
             style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Anime" />
+            android:text="@string/content_type_anime" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chip_manga"
             style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Manga" />
+            android:text="@string/content_type_manga" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chip_novel"
             style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Novel" />
+            android:text="@string/home_filter_novel" />
 
     </com.google.android.material.chip.ChipGroup>
 
@@ -103,8 +103,14 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
-            android:text="← Skip"
-            android:textSize="12sp" />
+            android:gravity="center"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/home_action_skip"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/swipe_up_instruction"
@@ -115,8 +121,14 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
-            android:text="↑ Watched"
-            android:textSize="12sp" />
+            android:gravity="center"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/home_action_watched"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/swipe_down_instruction"
@@ -127,8 +139,14 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
-            android:text="↓ Details"
-            android:textSize="12sp" />
+            android:gravity="center"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/home_action_details"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/swipe_right_instruction"
@@ -138,8 +156,14 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
-            android:text="Add →"
-            android:textSize="12sp" />
+            android:gravity="center"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/home_action_add"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="14sp" />
 
     </LinearLayout>
 
@@ -162,6 +186,10 @@
         android:layout_margin="32dp"
         android:gravity="center"
         android:text="@string/no_recommendations"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:background="?attr/selectableItemBackground"
+        android:padding="16dp"
+        android:accessibilityLiveRegion="polite"
         android:textSize="16sp"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"

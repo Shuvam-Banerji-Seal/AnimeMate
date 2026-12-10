@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Author: Shuvam Banerji Seal | AnimeMate | MIT License -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-
-</selector>
+<!-- Darkens the bottom of the cover so the title on top of it stays readable.
+     This file used to be an empty selector, so the overlay drew nothing. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:endColor="#B3000000"
+        android:startColor="#00000000"
+        android:type="linear" />
+</shape>

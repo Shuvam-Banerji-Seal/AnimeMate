@@ -102,7 +102,15 @@ class ProfileFragment : Fragment() {
         // Set up dark mode switch
         val themePrefs = requireContext().getSharedPreferences("theme_prefs", Context.MODE_PRIVATE)
         val currentNightMode = themePrefs.getInt("night_mode", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-        darkModeSwitch?.isChecked = currentNightMode == AppCompatDelegate.MODE_NIGHT_YES
+        // On "follow system" the switch showed off even when the phone was in
+        // dark mode. Show what the screen actually looks like instead.
+        darkModeSwitch?.isChecked = when (currentNightMode) {
+            AppCompatDelegate.MODE_NIGHT_YES -> true
+            AppCompatDelegate.MODE_NIGHT_NO -> false
+            else -> (resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
 
         darkModeSwitch?.setOnCheckedChangeListener { _, isChecked ->
             val nightMode = if (isChecked) {
@@ -217,6 +225,9 @@ class ProfileFragment : Fragment() {
         // Load profile picture if available
         if (!user.picture.isNullOrEmpty()) {
             profilePictureImageView?.let {
+                // The placeholder icon is tinted in the layout; that tint
+                // turned the real photo into a flat coloured disc.
+                androidx.core.widget.ImageViewCompat.setImageTintList(it, null)
                 Glide.with(this)
                     .load(user.picture)
                     .circleCrop()

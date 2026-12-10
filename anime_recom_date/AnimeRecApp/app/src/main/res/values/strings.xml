@@ -101,4 +101,10 @@
     <string name="history_status_reading">Reading</string>
     <string name="history_status_on_hold">On hold</string>
     <string name="history_status_dropped">Dropped</string>
+    <string name="home_action_skip">← Skip</string>
+    <string name="home_action_watched">↑ Watched</string>
+    <string name="home_action_details">↓ Details</string>
+    <string name="home_action_add">Add →</string>
+    <string name="home_filter_all">All</string>
+    <string name="home_filter_novel">Novel</string>
 </resources>
