@@ -44,7 +44,7 @@
     
     <!-- Home Screen -->
     <string name="no_recommendations">No recommendations right now.\nTry other genres in your preferences, or tap here to try again.</string>
-    <string name="home_all_caught_up">You're all caught up.\nTap here for a fresh batch.</string>
+    <string name="home_all_caught_up">You\'re all caught up.\nTap here for a fresh batch.</string>
     <string name="home_load_failed">%1$s\nTap here to try again.</string>
     <string name="anime_cover">Anime cover image</string>
     <string name="undo">Undo</string>
