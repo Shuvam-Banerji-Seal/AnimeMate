@@ -1,5 +1,5 @@
 /*
- * AnimeRec - Anime Recomendación App
+ * AnimeRec - Anime Recommendation App
  * Copyright (C) 2025 Shuvam Banerji Seal
  *
  * Developed by: Shuvam Banerji Seal
@@ -75,14 +75,17 @@ object OAuthLauncher {
         }
         return try {
             context.startActivity(intent)
-            Log.d(TAG, "OAuth URL launched: $authUrl")
+            // Don't log the URL: MAL only supports "plain" PKCE, so its
+            // code_challenge IS the code verifier, and logcat ends up in the
+            // error logs users email.
+            Log.d(TAG, "OAuth URL launched (${uri.host})")
             true
         } catch (e: ActivityNotFoundException) {
             // No browser (or any activity that handles https://).
             // Surface a clear error so the user knows what to do.
             val message = "No browser is available to complete the sign-in. " +
                 "Please install Chrome, Firefox, or any other browser and try again."
-            Log.e(TAG, "ActivityNotFoundException for $authUrl", e)
+            Log.e(TAG, "ActivityNotFoundException launching sign-in", e)
             ErrorLogManager.logEvent(TAG, "ERROR", message)
             AuthCallbackBus.postError("no_browser", message)
             false
@@ -92,7 +95,7 @@ object OAuthLauncher {
             // way and surface a clear error.
             val message = "System blocked the browser launch. " +
                 "Please check your app permissions and try again."
-            Log.e(TAG, "SecurityException for $authUrl", e)
+            Log.e(TAG, "SecurityException launching sign-in", e)
             ErrorLogManager.logEvent(TAG, "ERROR", message)
             AuthCallbackBus.postError("security_error", message)
             false

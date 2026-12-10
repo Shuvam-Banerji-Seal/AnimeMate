@@ -63,8 +63,10 @@ class MalStatsFragment : Fragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Share the ViewModel with ProfileFragment so data is already loaded
-        viewModel = ViewModelProvider(requireActivity())[ProfileViewModel::class.java]
+        // Scoped to this screen, not the Activity: an Activity-scoped copy kept
+        // the first profile it loaded, so after logging out and signing in as
+        // someone else this screen still showed the previous account.
+        viewModel = ViewModelProvider(this)[ProfileViewModel::class.java]
     }
 
     override fun onCreateView(

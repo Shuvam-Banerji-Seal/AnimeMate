@@ -343,6 +343,8 @@ class ProfileFragment : Fragment() {
         ErrorLogManager.logEvent(TAG, "AUTH", "User logged out")
         val authManager = (requireActivity().application as AnimeRecApp).authManager
         authManager.logout()
+        // Forget any sign-in result still held for the login screen.
+        com.animerec.app.ui.auth.AuthCallbackBus.consume()
         
         // Navigate to login screen
         findNavController().navigate(R.id.action_profileFragment_to_loginFragment)

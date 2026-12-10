@@ -39,8 +39,10 @@ class AnimeRecApp : Application(), ComponentCallbacks2 {
     private val TAG = "AnimeRecApp"
     private val dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
     
-    // Application scope for coroutines that should survive configuration changes
-    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // Application scope for coroutines that must outlive any one screen, such as
+    // the OAuth code exchange (the authorization code is single-use, so that
+    // request must not be cancelled half-way by an Activity being destroyed).
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     
     // Lazy initialization of components
     val repository: AnimeRepository by lazy {
