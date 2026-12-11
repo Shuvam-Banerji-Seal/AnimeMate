@@ -324,19 +324,30 @@ class AnimeRepositoryImpl(
     
     override suspend fun getUserAnimeList(status: String?): Resource<List<AnimeContent>> {
         return try {
-            val response = ErrorLogManager.logTimed(TAG, "API", "getUserAnimeList(status=$status)") {
-                apiClient.service.getUserAnimeList(
-                    status = status,
-                    fields = AnimeRecApp.ANIME_LIST_FIELDS
-                )
+            // MAL returns at most one page per call. Reading only the first
+            // page (100 entries) meant long lists were cut short, and titles
+            // already on the user's list came back in the swipe feed.
+            val animeList = mutableListOf<AnimeContent>()
+            var offset = 0
+            for (page in 0 until MAX_LIST_PAGES) {
+                val response = ErrorLogManager.logTimed(TAG, "API", "getUserAnimeList(status=$status, offset=$offset)") {
+                    apiClient.service.getUserAnimeList(
+                        status = status,
+                        limit = LIST_PAGE_SIZE,
+                        offset = offset,
+                        fields = AnimeRecApp.ANIME_LIST_FIELDS
+                    )
+                }
+                val body = response.body()
+                if (!response.isSuccessful || body == null) {
+                    // A later page failing still leaves a usable list.
+                    return if (page == 0) Resource.Error("Failed to get anime list") else Resource.Success(animeList)
+                }
+                animeList += body.data.map { it.node.toAnimeContent() }
+                if (body.paging?.next == null || body.data.size < LIST_PAGE_SIZE) break
+                offset += body.data.size
             }
-            
-            if (response.isSuccessful && response.body() != null) {
-                val animeList = response.body()!!.data.map { it.node.toAnimeContent() }
-                Resource.Success(animeList)
-            } else {
-                Resource.Error("Failed to get anime list")
-            }
+            Resource.Success(animeList)
         } catch (e: Exception) {
             Log.e(TAG, "Error getting anime list", e)
             ErrorLogManager.logEvent(TAG, "ERROR", "Anime list: ${e.message}")
@@ -346,19 +357,30 @@ class AnimeRepositoryImpl(
     
     override suspend fun getUserMangaList(status: String?): Resource<List<AnimeContent>> {
         return try {
-            val response = ErrorLogManager.logTimed(TAG, "API", "getUserMangaList(status=$status)") {
-                apiClient.service.getUserMangaList(
-                    status = status,
-                    fields = AnimeRecApp.MANGA_LIST_FIELDS
-                )
+            // MAL returns at most one page per call. Reading only the first
+            // page (100 entries) meant long lists were cut short, and titles
+            // already on the user's list came back in the swipe feed.
+            val mangaList = mutableListOf<AnimeContent>()
+            var offset = 0
+            for (page in 0 until MAX_LIST_PAGES) {
+                val response = ErrorLogManager.logTimed(TAG, "API", "getUserMangaList(status=$status, offset=$offset)") {
+                    apiClient.service.getUserMangaList(
+                        status = status,
+                        limit = LIST_PAGE_SIZE,
+                        offset = offset,
+                        fields = AnimeRecApp.MANGA_LIST_FIELDS
+                    )
+                }
+                val body = response.body()
+                if (!response.isSuccessful || body == null) {
+                    // A later page failing still leaves a usable list.
+                    return if (page == 0) Resource.Error("Failed to get manga list") else Resource.Success(mangaList)
+                }
+                mangaList += body.data.map { it.node.toAnimeContent(ContentType.MANGA) }
+                if (body.paging?.next == null || body.data.size < LIST_PAGE_SIZE) break
+                offset += body.data.size
             }
-            
-            if (response.isSuccessful && response.body() != null) {
-                val mangaList = response.body()!!.data.map { it.node.toAnimeContent(ContentType.MANGA) }
-                Resource.Success(mangaList)
-            } else {
-                Resource.Error("Failed to get manga list")
-            }
+            Resource.Success(mangaList)
         } catch (e: Exception) {
             Log.e(TAG, "Error getting manga list", e)
             ErrorLogManager.logEvent(TAG, "ERROR", "Manga list: ${e.message}")
@@ -639,5 +661,10 @@ class AnimeRepositoryImpl(
     private companion object {
         const val KEY_NOT_INTERESTED_KEYS = "not_interested_keys"
         const val KEY_NOT_INTERESTED_LEGACY_IDS = "not_interested_ids"
+
+        /** MAL allows up to 1000 entries per list request. */
+        const val LIST_PAGE_SIZE = 1000
+        /** Safety stop: 20 pages is 20,000 entries. */
+        const val MAX_LIST_PAGES = 20
     }
 }

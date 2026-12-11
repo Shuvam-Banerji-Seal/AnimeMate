@@ -7,17 +7,25 @@
     <!-- Login Screen -->
     <string name="welcome_title">Welcome to AnimeMate</string>
     <string name="welcome_subtitle">Connect with MyAnimeList to get personalized recommendations based on your taste</string>
-    <string name="login_with_mal">Login with MyAnimeList</string>
-    <string name="login_or_use">or use</string>
-    <string name="login_with_google">Log in with Google</string>
-    <string name="login_with_apple">Log in with Apple</string>
-    <string name="login_with_facebook">Log in with Facebook</string>
-    <string name="login_with_x">Log in with X</string>
-    <string name="login_opening_browser">Opening browser for %1$s login…</string>
+    <string name="login_with_mal">Continue with MyAnimeList</string>
+    <string name="login_or_use">or sign in to MyAnimeList with</string>
+    <string name="login_with_google">Sign in to MyAnimeList with Google</string>
+    <string name="login_with_apple">Sign in to MyAnimeList with Apple</string>
+    <string name="login_with_facebook">Sign in to MyAnimeList with Facebook</string>
+    <string name="login_with_x">Sign in to MyAnimeList with X</string>
+    <string name="login_providers_hint">These open MyAnimeList\'s sign-in page in your browser, where you can continue with that account.</string>
+    <string name="login_opening_browser">Opening MyAnimeList in your browser (%1$s)…</string>
+    <string name="login_finishing">Finishing sign-in…</string>
     <string name="login_callback_success">Login successful. Loading your profile…</string>
-    <string name="login_session_expired">Session expired. Please log in again.</string>
-    <string name="login_state_mismatch">Auth state mismatch (possible CSRF). Please try again.</string>
-    <string name="privacy_notice">By logging in, you agree to our Terms of Service and Privacy Policy</string>
+    <string name="login_session_expired">Your MyAnimeList session has expired. Please sign in again.</string>
+    <string name="login_state_mismatch">That sign-in link didn\'t match the one we started. Please try again.</string>
+    <string name="login_cancelled">Sign-in was cancelled. Tap a button to try again.</string>
+    <string name="login_not_finished">Sign-in wasn\'t finished. Tap a button to try again.</string>
+    <string name="login_exchange_failed">MyAnimeList didn\'t accept the sign-in. Please try again.</string>
+    <string name="login_no_browser">No browser is installed to open MyAnimeList. Install Chrome, Firefox or another browser, then try again.</string>
+    <string name="login_storage_unavailable">This device couldn\'t store your sign-in securely. Restart the app and try again.</string>
+    <string name="login_generic_error">Sign-in didn\'t work (%1$s). Please try again.</string>
+    <string name="privacy_notice">You sign in on MyAnimeList\'s own page. AnimeMate never sees your password.</string>
     
     <!-- Profile Setup -->
     <string name="profile_setup_title">Set Up Your Profile</string>
@@ -35,7 +43,9 @@
     <string name="save_and_start">Save &amp; Start Discovering</string>
     
     <!-- Home Screen -->
-    <string name="no_recommendations">No recommendations available.\nTry adjusting your preferences.</string>
+    <string name="no_recommendations">No recommendations right now.\nTry other genres in your preferences, or tap here to try again.</string>
+    <string name="home_all_caught_up">You\'re all caught up.\nTap here for a fresh batch.</string>
+    <string name="home_load_failed">%1$s\nTap here to try again.</string>
     <string name="anime_cover">Anime cover image</string>
     <string name="undo">Undo</string>
     <string name="undo_last_swipe">Undo last swipe</string>
@@ -83,4 +93,18 @@
     <string name="error_loading">Error loading content</string>
     <string name="error_network">Network error. Please check your connection.</string>
     <string name="error_auth">Authentication failed. Please try again.</string>
+    <string name="content_type_anime">Anime</string>
+    <string name="content_type_manga">Manga</string>
+    <string name="content_type_novels">Novels</string>
+    <string name="history_status_completed">Completed</string>
+    <string name="history_status_watching">Watching</string>
+    <string name="history_status_reading">Reading</string>
+    <string name="history_status_on_hold">On hold</string>
+    <string name="history_status_dropped">Dropped</string>
+    <string name="home_action_skip">← Skip</string>
+    <string name="home_action_watched">↑ Watched</string>
+    <string name="home_action_details">↓ Details</string>
+    <string name="home_action_add">Add →</string>
+    <string name="home_filter_all">All</string>
+    <string name="home_filter_novel">Novel</string>
 </resources>

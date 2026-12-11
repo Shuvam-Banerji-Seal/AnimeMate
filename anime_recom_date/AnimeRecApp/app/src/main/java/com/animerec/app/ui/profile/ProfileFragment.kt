@@ -102,7 +102,15 @@ class ProfileFragment : Fragment() {
         // Set up dark mode switch
         val themePrefs = requireContext().getSharedPreferences("theme_prefs", Context.MODE_PRIVATE)
         val currentNightMode = themePrefs.getInt("night_mode", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-        darkModeSwitch?.isChecked = currentNightMode == AppCompatDelegate.MODE_NIGHT_YES
+        // On "follow system" the switch showed off even when the phone was in
+        // dark mode. Show what the screen actually looks like instead.
+        darkModeSwitch?.isChecked = when (currentNightMode) {
+            AppCompatDelegate.MODE_NIGHT_YES -> true
+            AppCompatDelegate.MODE_NIGHT_NO -> false
+            else -> (resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
 
         darkModeSwitch?.setOnCheckedChangeListener { _, isChecked ->
             val nightMode = if (isChecked) {
@@ -217,6 +225,9 @@ class ProfileFragment : Fragment() {
         // Load profile picture if available
         if (!user.picture.isNullOrEmpty()) {
             profilePictureImageView?.let {
+                // The placeholder icon is tinted in the layout; that tint
+                // turned the real photo into a flat coloured disc.
+                androidx.core.widget.ImageViewCompat.setImageTintList(it, null)
                 Glide.with(this)
                     .load(user.picture)
                     .circleCrop()
@@ -343,9 +354,15 @@ class ProfileFragment : Fragment() {
         ErrorLogManager.logEvent(TAG, "AUTH", "User logged out")
         val authManager = (requireActivity().application as AnimeRecApp).authManager
         authManager.logout()
+        // Forget any sign-in result still held for the login screen.
+        com.animerec.app.ui.auth.AuthCallbackBus.consume()
         
         // Navigate to login screen
-        findNavController().navigate(R.id.action_profileFragment_to_loginFragment)
+        val navController = findNavController()
+        navController.navigate(R.id.action_profileFragment_to_loginFragment)
+        // Drop the saved tab screens (Watchlist, History, Search...) so the
+        // next account doesn't get this account's lists restored.
+        navController.clearBackStack(R.id.homeFragment)
     }
 
     override fun onDestroyView() {

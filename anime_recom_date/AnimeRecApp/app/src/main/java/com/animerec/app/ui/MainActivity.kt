@@ -16,6 +16,7 @@ import android.util.TypedValue
 import android.os.Bundle
 import android.util.Log
 import android.view.View
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.ViewCompat
@@ -28,6 +29,7 @@ import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.navigateUp
 import androidx.navigation.ui.setupActionBarWithNavController
+import com.animerec.app.AnimeRecApp
 import com.animerec.app.R
 import com.animerec.app.ui.auth.AuthViewModel
 import com.animerec.app.ui.auth.LoginFragment
@@ -238,6 +240,22 @@ class MainActivity : AppCompatActivity() {
                     suppressBottomNavListener = true
                     bottomNav.selectedItemId = id
                     suppressBottomNavListener = false
+                }
+            }
+        }
+
+        // When MyAnimeList rejects the refresh token, AuthManager signs the user
+        // out. Send them to the login screen with a message, instead of leaving
+        // them on a screen where every request now fails.
+        (application as AnimeRecApp).authManager.sessionExpired.observe(this) {
+            val current = navController.currentDestination?.id
+            if (current != R.id.loginFragment && current != R.id.splashFragment) {
+                Toast.makeText(this, R.string.login_session_expired, Toast.LENGTH_LONG).show()
+                try {
+                    navController.navigate(R.id.action_global_loginFragment)
+                    navController.clearBackStack(R.id.homeFragment)
+                } catch (e: IllegalArgumentException) {
+                    Log.e(TAG, "Could not navigate to login after session expiry", e)
                 }
             }
         }

@@ -34,6 +34,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
+            android:gravity="center"
             android:text="@string/welcome_title"
             android:textSize="28sp"
             android:textStyle="bold"
@@ -48,6 +49,7 @@
             android:layout_marginTop="12dp"
             android:gravity="center"
             android:text="@string/welcome_subtitle"
+            android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="16sp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
@@ -75,32 +77,46 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/welcome_subtitle" />
 
-        <!-- Divider with "or use" text -->
-        <View
+        <!--
+            Divider with "or …" text. A line on each side of the label, rather
+            than one line with the label painted over it: the old label had a
+            hard-coded light background, which showed as a pale box in dark mode.
+        -->
+        <LinearLayout
             android:id="@+id/divider"
             android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_marginTop="24dp"
-            android:layout_marginStart="32dp"
-            android:layout_marginEnd="32dp"
-            android:background="?attr/colorOutlineVariant"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/btn_login_mal" />
-
-        <TextView
-            android:id="@+id/divider_text"
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:background="@color/surface_light"
-            android:text="@string/login_or_use"
-            android:textSize="12sp"
+            android:layout_marginStart="32dp"
+            android:layout_marginTop="24dp"
+            android:layout_marginEnd="32dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="@id/divider"
-            app:layout_constraintBottom_toBottomOf="@id/divider" />
+            app:layout_constraintTop_toBottomOf="@id/btn_login_mal">
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1"
+                android:background="?attr/colorOutlineVariant" />
+
+            <TextView
+                android:id="@+id/divider_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/login_or_use"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="12sp" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1"
+                android:background="?attr/colorOutlineVariant" />
+        </LinearLayout>
 
         <!-- Provider quick-buttons row 1: Google + Apple -->
         <ImageButton
@@ -164,6 +180,21 @@
             app:layout_constraintStart_toEndOf="@id/btn_login_facebook"
             app:layout_constraintTop_toBottomOf="@id/btn_login_apple" />
 
+        <TextView
+            android:id="@+id/tv_providers_hint"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="32dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="32dp"
+            android:gravity="center"
+            android:text="@string/login_providers_hint"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="12sp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/btn_login_facebook" />
+
         <!--
             Status text — visible while loading (e.g. "Opening browser
             for Google login…") and on error. Centered, monospace-ish,
@@ -180,17 +211,20 @@
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="3"
-            android:textColor="?attr/colorError"
-            android:textSize="13sp"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="14sp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/btn_login_facebook" />
+            app:layout_constraintTop_toBottomOf="@id/tv_providers_hint" />
 
         <!-- Loading indicator overlaid on the main button -->
         <ProgressBar
             android:id="@+id/loading_indicator"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:elevation="8dp"
+            android:indeterminateTint="?attr/colorOnPrimary"
             android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="@id/btn_login_mal"
             app:layout_constraintEnd_toEndOf="@id/btn_login_mal"
@@ -205,6 +239,7 @@
             android:layout_marginBottom="24dp"
             android:gravity="center"
             android:text="@string/privacy_notice"
+            android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="12sp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"

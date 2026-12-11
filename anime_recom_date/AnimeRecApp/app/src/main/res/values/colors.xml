@@ -48,4 +48,8 @@
 
     <!-- Splash background -->
     <color name="splash_background">#FF5D4037</color>     <!-- Dark coffee -->
+
+    <!-- Score text. Plain amber (#FFC107) on the cream surface was hard to
+         read, so light mode uses a dark amber; dark mode keeps the bright one. -->
+    <color name="rating_star">#FF7A5200</color>
 </resources>

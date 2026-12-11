@@ -28,6 +28,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -102,23 +103,34 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
         searchJob = viewModelScope.launch {
             if (debounce) delay(DEBOUNCE_MS)
-            _results.postValue(runSearch(query, scope))
+            val result = runSearch(query, scope)
+            // viewModelScope runs on the main thread, so set the value
+            // directly. postValue could land *after* a newer query had
+            // already set Loading and overwrite it with stale results.
+            ensureActive()
+            _results.value = result
         }
     }
 
     private suspend fun runSearch(q: String, searchScope: Scope): Resource<List<AnimeContent>> {
         return try {
             val results = when (searchScope) {
-                Scope.ANIME -> repository.searchAnime(q).orEmpty()
-                Scope.MANGA -> repository.searchManga(q).orEmpty().filterNot { it.isLightNovel() }
-                Scope.NOVELS -> repository.searchManga(q).orEmpty().filter { it.isLightNovel() }
+                Scope.ANIME -> repository.searchAnime(q).orThrow()
+                Scope.MANGA -> repository.searchManga(q).orThrow().filterNot { it.isLightNovel() }
+                Scope.NOVELS -> repository.searchManga(q).orThrow().filter { it.isLightNovel() }
                 Scope.ALL -> coroutineScope {
                     // Both endpoints in parallel — they're independent.
                     // coroutineScope (not viewModelScope) so cancelling the
                     // search job actually cancels these in-flight calls.
-                    val anime = async(Dispatchers.IO) { repository.searchAnime(q).orEmpty() }
-                    val manga = async(Dispatchers.IO) { repository.searchManga(q).orEmpty() }
-                    interleave(anime.await(), manga.await())
+                    val anime = async(Dispatchers.IO) { repository.searchAnime(q) }
+                    val manga = async(Dispatchers.IO) { repository.searchManga(q) }
+                    val animeResult = anime.await()
+                    val mangaResult = manga.await()
+                    // Show whatever half worked; only fail when both did.
+                    if (animeResult is Resource.Error && mangaResult is Resource.Error) {
+                        throw SearchFailed(animeResult.message)
+                    }
+                    interleave(animeResult.orEmpty(), mangaResult.orEmpty())
                 }
             }
 
@@ -132,10 +144,15 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             // Superseded by a newer query — let it propagate so no stale
             // result is posted over the newer one.
             throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Search failed for '$q'", e)
+        } catch (e: SearchFailed) {
+            // An error used to be shown as "No results", which sent people
+            // retyping a title that was fine while MAL was unreachable.
             ErrorLogManager.logEvent(TAG, "ERROR", "Search failed: ${e.message}")
-            Resource.Error("Search failed: ${e.message}")
+            Resource.Error("Search isn't working right now. Check your connection and try again.")
+        } catch (e: Exception) {
+            Log.e(TAG, "Search failed", e)
+            ErrorLogManager.logEvent(TAG, "ERROR", "Search failed: ${e.message}")
+            Resource.Error("Search isn't working right now. Please try again.")
         }
     }
 
@@ -157,6 +174,14 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun Resource<List<AnimeContent>>.orEmpty(): List<AnimeContent> =
         (this as? Resource.Success)?.data ?: emptyList()
+
+    private fun Resource<List<AnimeContent>>.orThrow(): List<AnimeContent> = when (this) {
+        is Resource.Success -> data
+        is Resource.Error -> throw SearchFailed(message)
+        is Resource.Loading -> emptyList()
+    }
+
+    private class SearchFailed(message: String) : Exception(message)
 
     private fun AnimeContent.isLightNovel(): Boolean =
         mediaType in LIGHT_NOVEL_MEDIA_TYPES

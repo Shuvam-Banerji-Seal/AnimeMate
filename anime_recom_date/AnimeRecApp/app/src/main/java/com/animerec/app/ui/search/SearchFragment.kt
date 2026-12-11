@@ -144,6 +144,9 @@ class SearchFragment : Fragment(), SearchAdapter.OnResultActionListener {
                 }
                 is Resource.Error -> {
                     loadingIndicator?.visibility = View.GONE
+                    // Clear the old results so they don't sit under the
+                    // error as if they belonged to the new query.
+                    adapter?.submitList(emptyList())
                     showStatus(resource.message)
                 }
             }

@@ -80,7 +80,19 @@ object ServiceLocator {
     }
     
     /**
-     * Clear all cached instances (useful for testing or logout)
+     * Drop every in-memory cache that holds the signed-in account's data
+     * (API responses, ranked recommendations). Called on logout so a different
+     * account signing in next starts clean. Only touches instances that already
+     * exist; it never creates one.
+     */
+    fun clearSessionCaches() {
+        animeRepository?.clearCache()
+        recommendationEngine?.clearCache()
+        apiClient?.clearCache()
+    }
+
+    /**
+     * Clear all cached instances (useful for testing)
      */
     fun resetAll() {
         animeRepository = null

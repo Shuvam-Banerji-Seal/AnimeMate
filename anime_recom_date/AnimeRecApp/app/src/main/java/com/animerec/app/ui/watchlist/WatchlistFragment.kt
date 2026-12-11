@@ -38,7 +38,6 @@ class WatchlistFragment : Fragment(), WatchlistAdapter.OnItemClickListener {
 
     // Track which content type tab is selected
     private var currentContentType: ContentType = ContentType.ANIME
-    private var selectedTabPosition: Int = 0
 
     // UI components — nullable to prevent memory leaks after onDestroyView
     private var tabLayout: TabLayout? = null
@@ -68,6 +67,13 @@ class WatchlistFragment : Fragment(), WatchlistAdapter.OnItemClickListener {
         recyclerView = view.findViewById(R.id.recyclerView)
         loadingIndicator = view.findViewById(R.id.loadingIndicator)
         emptyStateTextView = view.findViewById(R.id.emptyStateTextView)
+
+        // After process death the ViewModel is new; take the tab from the
+        // saved state so the user lands on the list they left.
+        if (savedInstanceState != null && !viewModel.hasLoaded()) {
+            viewModel.selectedTab = savedInstanceState.getInt("watchlist_tab", 0)
+        }
+        currentContentType = contentTypeFor(viewModel.selectedTab)
 
         // Set up the tab layout
         setupTabLayout()
@@ -105,13 +111,19 @@ class WatchlistFragment : Fragment(), WatchlistAdapter.OnItemClickListener {
             }
         }
 
-        // Restore tab state after rotation
-        if (savedInstanceState != null) {
-            selectedTabPosition = savedInstanceState.getInt("watchlist_tab", 0)
-            tabLayout?.getTabAt(selectedTabPosition)?.select()
-        } else {
-            loadWatchlist(ContentType.ANIME)
+        viewModel.message.observe(viewLifecycleOwner) { message ->
+            android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_LONG).show()
         }
+
+        // Reload each time the view is built, so a status changed in Details
+        // shows up. The selected tab itself comes from the ViewModel.
+        loadWatchlist(contentTypeFor(viewModel.selectedTab))
+    }
+
+    private fun contentTypeFor(tabPosition: Int): ContentType = when (tabPosition) {
+        1 -> ContentType.MANGA
+        2 -> ContentType.NOVEL
+        else -> ContentType.ANIME
     }
 
     private fun setupTabLayout() {
@@ -120,10 +132,13 @@ class WatchlistFragment : Fragment(), WatchlistAdapter.OnItemClickListener {
             tl.addTab(tl.newTab().setText("Anime Watchlist"))
             tl.addTab(tl.newTab().setText("Manga Readlist"))
             tl.addTab(tl.newTab().setText("Novel Readlist"))
+            // Select before adding the listener so restoring doesn't reload.
+            tl.getTabAt(viewModel.selectedTab)?.select()
 
             // Handle tab selection
             tl.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
                 override fun onTabSelected(tab: TabLayout.Tab) {
+                    viewModel.selectedTab = tab.position
                     when (tab.position) {
                         0 -> {
                             activity?.title = "Watchlist"
@@ -175,7 +190,10 @@ class WatchlistFragment : Fragment(), WatchlistAdapter.OnItemClickListener {
             putInt("contentId", content.id)
             putString("contentType", content.type.name)
         }
-        findNavController().navigate(R.id.action_watchlistFragment_to_detailsFragment, bundle)
+        val navController = findNavController()
+        if (navController.currentDestination?.id == R.id.watchlistFragment) {
+            navController.navigate(R.id.action_watchlistFragment_to_detailsFragment, bundle)
+        }
     }
 
     override fun onStatusChange(content: AnimeContent, newStatus: String) {
@@ -184,7 +202,7 @@ class WatchlistFragment : Fragment(), WatchlistAdapter.OnItemClickListener {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt("watchlist_tab", tabLayout?.selectedTabPosition ?: 0)
+        outState.putInt("watchlist_tab", viewModel.selectedTab)
     }
 
     override fun onDestroyView() {

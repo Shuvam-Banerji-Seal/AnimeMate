@@ -26,6 +26,17 @@ jobs:
         working-directory: anime_recom_date/AnimeRecApp
         run: ./gradlew assembleDebug
 
+      - name: Run unit tests
+        working-directory: anime_recom_date/AnimeRecApp
+        run: ./gradlew testDebugUnitTest
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: anime_recom_date/AnimeRecApp/app/build/reports/tests/
+
       - name: Upload APK as artifact
         uses: actions/upload-artifact@v4
         with:

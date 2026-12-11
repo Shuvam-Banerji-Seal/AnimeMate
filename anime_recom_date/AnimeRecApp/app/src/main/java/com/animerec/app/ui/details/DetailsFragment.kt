@@ -131,12 +131,17 @@ class DetailsFragment : Fragment() {
                 }
                 is Resource.Success -> {
                     showLoading(false)
+                    setDetailsContentVisible(true)
                     errorTextView?.visibility = View.GONE
                     updateUIWithContentDetails(resource.data)
                     ErrorLogManager.logEvent(TAG, "DATA", "Details loaded: ${resource.data.title}")
                 }
                 is Resource.Error -> {
                     showLoading(false)
+                    // Hide the empty page behind the error: it used to show a
+                    // blank title, labels and status buttons that acted on
+                    // nothing.
+                    setDetailsContentVisible(false)
                     errorTextView?.visibility = View.VISIBLE
                     errorTextView?.text = resource.message
                     Log.e(TAG, "Error loading content details: ${resource.message}")
@@ -308,6 +313,25 @@ class DetailsFragment : Fragment() {
         }
     }
     
+    /** Show or hide everything that only makes sense once details have loaded. */
+    private fun setDetailsContentVisible(visible: Boolean) {
+        val root = view ?: return
+        val state = if (visible) View.VISIBLE else View.GONE
+        listOf(
+            R.id.coverImageView, R.id.gradientOverlay, R.id.titleTextView,
+            R.id.typeAndStatusTextView, R.id.synopsisLabel, R.id.synopsisTextView,
+            R.id.genresLabel, R.id.genresChipGroup, R.id.yourRatingLabel,
+            R.id.userRatingBar, R.id.watchStatusButton, R.id.viewOnMalButton
+        ).forEach { id -> root.findViewById<View>(id)?.visibility = state }
+        if (!visible) {
+            listOf(
+                R.id.ratingTextView, R.id.rankTextView, R.id.creditsTextView,
+                R.id.watchTrailerButton, R.id.similarContentLabel,
+                R.id.similarContentRecyclerView
+            ).forEach { id -> root.findViewById<View>(id)?.visibility = View.GONE }
+        }
+    }
+
     private fun showLoading(isLoading: Boolean) {
         loadingIndicator?.visibility = if (isLoading) View.VISIBLE else View.GONE
         coverImageView?.visibility = if (isLoading) View.INVISIBLE else View.VISIBLE
@@ -317,7 +341,9 @@ class DetailsFragment : Fragment() {
         synopsisTextView?.visibility = if (isLoading) View.INVISIBLE else View.VISIBLE
         genresChipGroup?.visibility = if (isLoading) View.INVISIBLE else View.VISIBLE
         watchStatusButton?.visibility = if (isLoading) View.INVISIBLE else View.VISIBLE
-        watchTrailerButton?.visibility = if (isLoading) View.INVISIBLE else View.VISIBLE
+        // The trailer button is shown by updateUIWithContentDetails only when
+        // there is a trailer; turning it on here flashed it for every title.
+        if (isLoading) watchTrailerButton?.visibility = View.INVISIBLE
         userRatingBar?.visibility = if (isLoading) View.INVISIBLE else View.VISIBLE
     }
 

@@ -29,6 +29,9 @@ class UserPreferenceModel(context: Context) {
     private val gson = Gson()
     
     // Genre weights - higher = more preferred
+    // The maps below are read by the recommendation engine on IO threads
+    // while swipes update them, so every public method is @Synchronized;
+    // unsynchronised access could throw ConcurrentModificationException.
     private var genreWeights: MutableMap<String, Double> = mutableMapOf()
     
     // Content type weights
@@ -86,6 +89,7 @@ class UserPreferenceModel(context: Context) {
      * @param isPositive Whether the interaction was positive (like) or negative (dislike)
      * @param weight The weight of the interaction (default 1.0, super like = 2.0, view = 0.5)
      */
+    @Synchronized
     fun updatePreferencesFromInteraction(content: AnimeContent, isPositive: Boolean, weight: Double = 1.0) {
         val multiplier = if (isPositive) weight else -weight * 0.5
         
@@ -122,6 +126,7 @@ class UserPreferenceModel(context: Context) {
      * @param user The user to rank for
      * @return Sorted list with most preferred first
      */
+    @Synchronized
     fun rankContentForUser(content: List<AnimeContent>, user: User): List<AnimeContent> {
         return content.sortedByDescending { item -> calculateScore(item, user) }
     }
@@ -180,14 +185,17 @@ class UserPreferenceModel(context: Context) {
     /**
      * Get the current weight for a specific genre (used by tests and debug UI).
      */
+    @Synchronized
     fun getWeight(genre: String): Double = genreWeights[genre] ?: 0.0
 
     /** Current learned weight for a studio or author (used by tests and debug UI). */
+    @Synchronized
     fun getCreatorWeight(creator: String): Double = studioWeights[creator] ?: 0.0
 
     /**
      * Get the user's top preferred genres.
      */
+    @Synchronized
     fun getTopGenres(limit: Int = 5): List<String> {
         return genreWeights.entries
             .filter { it.value > 0 }
@@ -199,6 +207,7 @@ class UserPreferenceModel(context: Context) {
     /**
      * Get the user's disliked genres.
      */
+    @Synchronized
     fun getDislikedGenres(): List<String> {
         return genreWeights.entries
             .filter { it.value < -2 }
@@ -209,11 +218,13 @@ class UserPreferenceModel(context: Context) {
     /**
      * Calculate a preference score for a piece of content. Exposed for tests.
      */
+    @Synchronized
     fun scoreForTest(content: AnimeContent, user: User): Double = calculateScore(content, user)
     
     /**
      * Clear all learned preferences.
      */
+    @Synchronized
     fun clearPreferences() {
         genreWeights.clear()
         contentTypeWeights.clear()

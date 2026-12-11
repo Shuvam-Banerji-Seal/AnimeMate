@@ -44,11 +44,9 @@ class HistoryFragment : Fragment(), HistoryAdapter.OnItemClickListener {
     private var emptyStateTextView: TextView? = null
     private var adapter: HistoryAdapter? = null
 
-    // Current selections
+    // Current selections, derived from the tab positions kept in the ViewModel
     private var currentContentType = ContentType.ANIME
     private var currentStatus = "completed"
-    private var selectedContentTab: Int = 0
-    private var selectedStatusTab: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,6 +70,15 @@ class HistoryFragment : Fragment(), HistoryAdapter.OnItemClickListener {
         recyclerView = view.findViewById(R.id.recyclerView)
         loadingIndicator = view.findViewById(R.id.loadingIndicator)
         emptyStateTextView = view.findViewById(R.id.emptyStateTextView)
+
+        // After process death the ViewModel is new; take the tabs from the
+        // saved state so the user lands on the list they left.
+        if (savedInstanceState != null && !viewModel.hasLoaded()) {
+            viewModel.contentTab = savedInstanceState.getInt("history_content_tab", 0)
+            viewModel.statusTab = savedInstanceState.getInt("history_status_tab", 0)
+        }
+        currentContentType = contentTypeFor(viewModel.contentTab)
+        currentStatus = statusFor(viewModel.statusTab, currentContentType)
 
         // Set up the tab layouts
         setupContentTypeTabs()
@@ -110,34 +117,30 @@ class HistoryFragment : Fragment(), HistoryAdapter.OnItemClickListener {
             }
         }
 
-        // Restore tab state after rotation
-        if (savedInstanceState != null) {
-            selectedContentTab = savedInstanceState.getInt("history_content_tab", 0)
-            selectedStatusTab = savedInstanceState.getInt("history_status_tab", 0)
-            tabLayout?.getTabAt(selectedContentTab)?.select()
-            statusTabLayout?.getTabAt(selectedStatusTab)?.select()
-        } else {
-            loadHistory(currentContentType, currentStatus)
+        viewModel.message.observe(viewLifecycleOwner) { message ->
+            android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_LONG).show()
         }
+
+        // Reload each time the view is built, so a rating or status changed
+        // in Details shows up. The tabs themselves come from the ViewModel.
+        loadCurrent()
     }
 
     private fun setupContentTypeTabs() {
         tabLayout?.let { tl ->
             // Add tabs for different content types
-            tl.addTab(tl.newTab().setText("Anime"))
-            tl.addTab(tl.newTab().setText("Manga"))
-            tl.addTab(tl.newTab().setText("Novels"))
+            tl.addTab(tl.newTab().setText(R.string.content_type_anime))
+            tl.addTab(tl.newTab().setText(R.string.content_type_manga))
+            tl.addTab(tl.newTab().setText(R.string.content_type_novels))
+            // Select before adding the listener so restoring doesn't reload.
+            tl.getTabAt(viewModel.contentTab)?.select()
 
             // Handle tab selection
             tl.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
                 override fun onTabSelected(tab: TabLayout.Tab) {
-                    currentContentType = when (tab.position) {
-                        0 -> ContentType.ANIME
-                        1 -> ContentType.MANGA
-                        2 -> ContentType.NOVEL
-                        else -> ContentType.ANIME
-                    }
-                    loadHistory(currentContentType, currentStatus)
+                    viewModel.contentTab = tab.position
+                    updateStatusTabLabels()
+                    loadCurrent()
                 }
 
                 override fun onTabUnselected(tab: TabLayout.Tab) {}
@@ -149,28 +152,58 @@ class HistoryFragment : Fragment(), HistoryAdapter.OnItemClickListener {
     private fun setupStatusTabs() {
         statusTabLayout?.let { stl ->
             // Add tabs for different statuses
-            stl.addTab(stl.newTab().setText("Completed"))
-            stl.addTab(stl.newTab().setText("Watching"))
-            stl.addTab(stl.newTab().setText("On Hold"))
-            stl.addTab(stl.newTab().setText("Dropped"))
+            stl.addTab(stl.newTab().setText(R.string.history_status_completed))
+            stl.addTab(stl.newTab().setText(R.string.history_status_watching))
+            stl.addTab(stl.newTab().setText(R.string.history_status_on_hold))
+            stl.addTab(stl.newTab().setText(R.string.history_status_dropped))
+            stl.getTabAt(viewModel.statusTab)?.select()
+            updateStatusTabLabels()
 
             // Handle tab selection
             stl.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
                 override fun onTabSelected(tab: TabLayout.Tab) {
-                    currentStatus = when (tab.position) {
-                        0 -> "completed"
-                        1 -> if (currentContentType == ContentType.ANIME) "watching" else "reading"
-                        2 -> "on_hold"
-                        3 -> "dropped"
-                        else -> "completed"
-                    }
-                    loadHistory(currentContentType, currentStatus)
+                    viewModel.statusTab = tab.position
+                    loadCurrent()
                 }
 
                 override fun onTabUnselected(tab: TabLayout.Tab) {}
                 override fun onTabReselected(tab: TabLayout.Tab) {}
             })
         }
+    }
+
+    /** "Watching" for anime, "Reading" for manga and novels. */
+    private fun updateStatusTabLabels() {
+        val inProgress = if (contentTypeFor(viewModel.contentTab) == ContentType.ANIME) {
+            R.string.history_status_watching
+        } else {
+            R.string.history_status_reading
+        }
+        statusTabLayout?.getTabAt(1)?.setText(inProgress)
+    }
+
+    private fun contentTypeFor(tabPosition: Int): ContentType = when (tabPosition) {
+        1 -> ContentType.MANGA
+        2 -> ContentType.NOVEL
+        else -> ContentType.ANIME
+    }
+
+    /**
+     * MAL calls the in-progress list "watching" for anime and "reading" for
+     * manga. Switching from Anime to Manga while on that tab used to keep
+     * asking for "watching", which MAL rejects for manga.
+     */
+    private fun statusFor(tabPosition: Int, type: ContentType): String = when (tabPosition) {
+        1 -> if (type == ContentType.ANIME) "watching" else "reading"
+        2 -> "on_hold"
+        3 -> "dropped"
+        else -> "completed"
+    }
+
+    private fun loadCurrent() {
+        currentContentType = contentTypeFor(viewModel.contentTab)
+        currentStatus = statusFor(viewModel.statusTab, currentContentType)
+        loadHistory(currentContentType, currentStatus)
     }
 
     private fun loadHistory(contentType: ContentType, status: String) {
@@ -214,7 +247,10 @@ class HistoryFragment : Fragment(), HistoryAdapter.OnItemClickListener {
             putInt("contentId", content.id)
             putString("contentType", content.type.name)
         }
-        findNavController().navigate(R.id.action_historyFragment_to_detailsFragment, bundle)
+        val navController = findNavController()
+        if (navController.currentDestination?.id == R.id.historyFragment) {
+            navController.navigate(R.id.action_historyFragment_to_detailsFragment, bundle)
+        }
     }
 
     override fun onRateItem(content: AnimeContent, score: Int) {
@@ -223,8 +259,8 @@ class HistoryFragment : Fragment(), HistoryAdapter.OnItemClickListener {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt("history_content_tab", tabLayout?.selectedTabPosition ?: 0)
-        outState.putInt("history_status_tab", statusTabLayout?.selectedTabPosition ?: 0)
+        outState.putInt("history_content_tab", viewModel.contentTab)
+        outState.putInt("history_status_tab", viewModel.statusTab)
     }
 
     override fun onDestroyView() {

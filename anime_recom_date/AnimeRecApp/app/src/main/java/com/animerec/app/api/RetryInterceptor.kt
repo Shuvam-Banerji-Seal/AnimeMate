@@ -15,7 +15,8 @@ import com.animerec.app.util.ErrorLogManager
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
-import kotlin.math.max
+import java.io.IOException
+import java.io.InterruptedIOException
 import kotlin.math.min
 import kotlin.random.Random
 
@@ -54,59 +55,56 @@ class RetryInterceptor : Interceptor {
         fun isSafeToRetry(request: Request): Boolean = isIdempotent(request)
     }
 
+    /**
+     * Before this rewrite three 429/5xx answers in a row ended the loop with no
+     * response and no exception, so it threw an IllegalStateException. OkHttp
+     * only reports IOExceptions back to the caller; anything else is rethrown on
+     * its worker thread, which crashed the app whenever MAL rate-limited us or
+     * went into maintenance. The backoff also never ran (it waited only when the
+     * previous response was non-null, which it never was), and POST/PATCH were
+     * retried on 429/5xx despite the comment above.
+     */
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val idempotent = isIdempotent(request)
-
-        var response: Response? = null
-        var retriesLeft = MAX_RETRIES
+        val maxAttempts = if (isIdempotent(request)) MAX_RETRIES else 1
         var backoffMs = INITIAL_BACKOFF_MS
-        var lastException: Exception? = null
-
-        while (retriesLeft > 0) {
-            // If this isn't the first attempt, apply delay with jitter
-            if (response != null) {
-                val jitter = backoffMs * (0.1 + Random.nextDouble(0.2))
-                val delayMs = (backoffMs + jitter).toLong()
-
-                Log.d(TAG, "Retrying ${request.method} after ${delayMs}ms delay, ${retriesLeft - 1} retries left")
-                Thread.sleep(delayMs)
-            }
-
-            try {
-                response?.close()
-                response = chain.proceed(request)
-
-                if (isRetryableStatus(response.code)) {
-                    val retryAfterHeader = response.header("Retry-After")
-                    val retryAfterMs = if (!retryAfterHeader.isNullOrEmpty()) {
-                        retryAfterHeader.toLongOrNull()?.times(1000) ?: backoffMs
-                    } else {
-                        backoffMs
-                    }
-                    Log.d(TAG, "${request.method} → ${response.code}, retrying after ${retryAfterMs}ms")
-                    response.close()
-                    response = null
-                    retriesLeft--
-                    backoffMs = min(backoffMs * 2, MAX_BACKOFF_MS)
-                } else {
-                    return response
-                }
-            } catch (e: Exception) {
-                // Non-idempotent methods are never retried — bail out immediately
-                if (!idempotent) {
-                    Log.w(TAG, "Non-idempotent ${request.method} failed; not retrying", e)
-                    throw e
-                }
-                Log.e(TAG, "Request failed: ${e.message}")
-                ErrorLogManager.logEvent(TAG, "ERROR", "Request failed (retries=$retriesLeft): ${e.message}")
-                lastException = e
-                retriesLeft--
+        var attempt = 1
+        while (true) {
+            val response = try {
+                chain.proceed(request)
+            } catch (e: IOException) {
+                if (attempt >= maxAttempts || chain.call().isCanceled()) throw e
+                Log.w(TAG, "${request.method} failed (attempt $attempt): ${e.javaClass.simpleName}")
+                ErrorLogManager.logEvent(TAG, "ERROR", "Request failed (attempt=$attempt): ${e.message}")
+                sleepWithJitter(backoffMs)
                 backoffMs = min(backoffMs * 2, MAX_BACKOFF_MS)
+                attempt++
+                continue
             }
-        }
 
-        return response ?: throw lastException
-            ?: IllegalStateException("Request failed after $MAX_RETRIES retries")
+            // Out of attempts (or not retryable): hand the response back so the
+            // caller sees an unsuccessful Response instead of a crash.
+            if (!isRetryableStatus(response.code) || attempt >= maxAttempts) return response
+
+            // Honour Retry-After (seconds) when MAL sends it, within our cap.
+            val delayMs = response.header("Retry-After")?.trim()?.toLongOrNull()
+                ?.times(1000)?.coerceIn(0L, MAX_BACKOFF_MS) ?: backoffMs
+            Log.d(TAG, "${request.method} → ${response.code}, retrying after ${delayMs}ms")
+            response.close()
+            sleepWithJitter(delayMs)
+            backoffMs = min(backoffMs * 2, MAX_BACKOFF_MS)
+            attempt++
+        }
+        throw IOException("unreachable")
+    }
+
+    private fun sleepWithJitter(baseMs: Long) {
+        val jitter = (baseMs * (0.1 + Random.nextDouble(0.2))).toLong()
+        try {
+            Thread.sleep(baseMs + jitter)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException("Retry backoff interrupted")
+        }
     }
 }

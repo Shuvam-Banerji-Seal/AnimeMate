@@ -1,5 +1,5 @@
 /*
- * AnimeRec - Anime Recomendación App
+ * AnimeRec - Anime Recommendation App
  * Copyright (C) 2025 Shuvam Banerji Seal
  *
  * Developed by: Shuvam Banerji Seal
@@ -23,6 +23,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.fragment.findNavController
 import com.animerec.app.R
+import com.google.android.material.color.MaterialColors
 import com.animerec.app.utils.OAuthUtil
 import com.animerec.app.utils.SecureStorage
 
@@ -127,7 +128,7 @@ class LoginFragment : Fragment() {
                 is AuthViewModel.AuthState.Error -> {
                     showLoading(false)
                     Log.e(TAG, "Auth error: ${authState.message}")
-                    statusText?.text = authState.message
+                    showStatus(authState.message, isError = true)
                 }
             }
         }
@@ -136,17 +137,39 @@ class LoginFragment : Fragment() {
         // OAuthCallbackActivity finished before the fragment was
         // attached (e.g. user backgrounded the app, completed auth in
         // the browser, then re-foregrounded AnimeMate).
+        //
+        // Success and Error are consumed once handled. The bus is a process-wide
+        // LiveData, so an unconsumed Success from an earlier login used to be
+        // replayed to this screen after a logout, bouncing the signed-out user
+        // straight back to Home.
         AuthCallbackBus.events.observe(viewLifecycleOwner) { event ->
             when (event) {
+                null -> Unit
+                is AuthCallbackEvent.Exchanging -> {
+                    viewModel.awaitingBrowser = false
+                    showLoading(true)
+                    showStatus(getString(R.string.login_finishing), isError = false)
+                }
                 is AuthCallbackEvent.Success -> {
+                    AuthCallbackBus.consume()
+                    viewModel.awaitingBrowser = false
+                    clearPendingAuthFlag()
                     // Token exchange completed in the callback activity.
-                    // The user has just returned to the app; check setup
-                    // status and navigate.
-                    viewModel.checkUserSetupStatus()
+                    // Check setup status and navigate — but only if the tokens
+                    // really are there.
+                    if (viewModel.isAuthenticated()) {
+                        showStatus(getString(R.string.login_callback_success), isError = false)
+                        viewModel.checkUserSetupStatus()
+                    } else {
+                        showLoading(false)
+                    }
                 }
                 is AuthCallbackEvent.Error -> {
+                    AuthCallbackBus.consume()
+                    viewModel.awaitingBrowser = false
                     showLoading(false)
-                    statusText?.text = "${event.message} (${event.code})"
+                    Log.w(TAG, "Sign-in error: ${event.code}")
+                    showStatus(friendlyMessage(event), isError = true)
                 }
             }
         }
@@ -156,17 +179,9 @@ class LoginFragment : Fragment() {
         }
 
         // Belt-and-braces recovery: if a previous OAuthCallbackActivity
-        // already finished token exchange but the process was killed
-        // before the bus event was observed, the pending flag will
-        // still be set in SecureStorage. Detect that here, clear the
-        // flag, and navigate to home.
-        val secureStorage = SecureStorage(requireContext())
-        if (secureStorage.getBoolean(PENDING_AUTH_SUCCESS_KEY, false)) {
-            Log.d(TAG, "Pending auth success flag detected — recovering")
-            secureStorage.putBoolean(PENDING_AUTH_SUCCESS_KEY, false)
-            // Also re-post the bus event so any active observer fires.
-            AuthCallbackBus.postSuccess()
-        }
+        // already finished token exchange but the bus event was never
+        // observed, the pending flag will still be set in SecureStorage.
+        recoverPendingAuth()
     }
 
     override fun onResume() {
@@ -174,12 +189,52 @@ class LoginFragment : Fragment() {
         // Same recovery check, but for the case where the fragment
         // was paused (e.g. user opened the browser) and the callback
         // activity finished while we were paused.
-        val secureStorage = SecureStorage(requireContext())
-        if (secureStorage.getBoolean(PENDING_AUTH_SUCCESS_KEY, false)) {
-            Log.d(TAG, "Pending auth success flag detected on resume — recovering")
-            secureStorage.putBoolean(PENDING_AUTH_SUCCESS_KEY, false)
-            AuthCallbackBus.postSuccess()
+        if (recoverPendingAuth()) return
+
+        // The user came back from the browser without finishing (pressed Back,
+        // closed the tab, switched apps). The buttons used to stay disabled
+        // with the spinner running forever, and the only way out was to kill
+        // the app. If no callback is in flight, give them back.
+        if (viewModel.awaitingBrowser &&
+            AuthCallbackBus.events.value !is AuthCallbackEvent.Exchanging
+        ) {
+            viewModel.awaitingBrowser = false
+            showLoading(false)
+            showStatus(getString(R.string.login_not_finished), isError = false)
         }
+    }
+
+    /**
+     * If the callback activity finished the exchange but nobody observed it,
+     * consume the flag and continue. Returns true when it recovered.
+     */
+    private fun recoverPendingAuth(): Boolean {
+        val secureStorage = secureStorageOrNull() ?: return false
+        if (!secureStorage.getBoolean(PENDING_AUTH_SUCCESS_KEY, false)) return false
+        Log.d(TAG, "Pending auth success flag detected — recovering")
+        secureStorage.putBoolean(PENDING_AUTH_SUCCESS_KEY, false)
+        viewModel.awaitingBrowser = false
+        if (viewModel.isAuthenticated()) {
+            viewModel.checkUserSetupStatus()
+            return true
+        }
+        return false
+    }
+
+    private fun clearPendingAuthFlag() {
+        secureStorageOrNull()?.putBoolean(PENDING_AUTH_SUCCESS_KEY, false)
+    }
+
+    /**
+     * [SecureStorage] throws when the device can't provide encrypted storage.
+     * That used to crash this screen on open; show an error instead.
+     */
+    private fun secureStorageOrNull(): SecureStorage? = try {
+        SecureStorage(requireContext())
+    } catch (e: Exception) {
+        Log.e(TAG, "SecureStorage unavailable", e)
+        showStatus(getString(R.string.login_storage_unavailable), isError = true)
+        null
     }
 
     /**
@@ -193,9 +248,9 @@ class LoginFragment : Fragment() {
      *   (useful when the user wants to switch accounts).
      */
     private fun initiateLogin(provider: OAuthProvider, forceLogin: Boolean = false) {
+        val secureStorage = secureStorageOrNull() ?: return
         val codeVerifier = OAuthUtil.generateCodeVerifier()
         val state = OAuthUtil.generateState()
-        val secureStorage = SecureStorage(requireContext())
         secureStorage.putString(SecureStorage.CODE_VERIFIER_KEY, codeVerifier)
         secureStorage.putString(STATE_KEY, state)
 
@@ -210,10 +265,7 @@ class LoginFragment : Fragment() {
             useS256 = false,
             prompt = prompt
         )
-        statusText?.text = getString(
-            R.string.login_opening_browser,
-            provider.displayName
-        )
+        showStatus(getString(R.string.login_opening_browser, provider.displayName), isError = false)
         showLoading(true)
         // Bounce the user out to the system browser. Google / Apple /
         // Facebook / X all block WebView-based OAuth, so this is the
@@ -222,7 +274,9 @@ class LoginFragment : Fragment() {
         // posted a structured error to AuthCallbackBus which the
         // fragment observes above — so we just return here.
         val launched = OAuthLauncher.launch(requireContext(), authUrl)
-        if (!launched) {
+        if (launched) {
+            viewModel.awaitingBrowser = true
+        } else {
             // The bus will deliver the error to the observer; we
             // just need to re-enable the buttons so the user can
             // retry once they install a browser.
@@ -230,21 +284,59 @@ class LoginFragment : Fragment() {
         }
     }
 
+    /** Turn a callback error code into a sentence a person can act on. */
+    private fun friendlyMessage(event: AuthCallbackEvent.Error): String = when (event.code) {
+        "oauth_error" ->
+            if (event.message.contains("access_denied")) getString(R.string.login_cancelled)
+            else getString(R.string.login_generic_error, event.message.removePrefix("Provider error: "))
+        "state_mismatch" -> getString(R.string.login_state_mismatch)
+        "exchange_failed" -> getString(R.string.login_exchange_failed)
+        "no_browser" -> getString(R.string.login_no_browser)
+        "secure_storage_unavailable" -> getString(R.string.login_storage_unavailable)
+        else -> getString(R.string.login_generic_error, event.code)
+    }
+
+    private fun showStatus(message: String, isError: Boolean) {
+        val text = statusText ?: return
+        text.text = message
+        text.setTextColor(
+            MaterialColors.getColor(
+                text,
+                if (isError) androidx.appcompat.R.attr.colorError
+                else com.google.android.material.R.attr.colorOnSurfaceVariant
+            )
+        )
+        text.visibility = View.VISIBLE
+        // Announce changes for TalkBack users, who can't see the spinner.
+        text.announceForAccessibility(message)
+    }
+
     private fun navigateToNextScreen(isSetupCompleted: Boolean) {
+        // Guard against navigating twice (e.g. the bus and the pending flag
+        // both firing), which throws when we're no longer on this destination.
+        val navController = findNavController()
+        if (navController.currentDestination?.id != R.id.loginFragment) return
         if (isSetupCompleted) {
-            findNavController().navigate(R.id.action_loginFragment_to_homeFragment)
+            navController.navigate(R.id.action_loginFragment_to_homeFragment)
         } else {
-            findNavController().navigate(R.id.action_loginFragment_to_profileSetupFragment)
+            navController.navigate(R.id.action_loginFragment_to_profileSetupFragment)
         }
     }
 
     private fun showLoading(isLoading: Boolean) {
         progressBar?.visibility = if (isLoading) View.VISIBLE else View.GONE
+        // Hide the main button's label under the spinner so they don't overlap.
+        loginButton?.text = if (isLoading) "" else getString(R.string.login_with_mal)
         loginButton?.isEnabled = !isLoading
         googleButton?.isEnabled = !isLoading
         appleButton?.isEnabled = !isLoading
         facebookButton?.isEnabled = !isLoading
         twitterButton?.isEnabled = !isLoading
+        val alpha = if (isLoading) 0.4f else 1f
+        googleButton?.alpha = alpha
+        appleButton?.alpha = alpha
+        facebookButton?.alpha = alpha
+        twitterButton?.alpha = alpha
     }
 
     override fun onDestroyView() {

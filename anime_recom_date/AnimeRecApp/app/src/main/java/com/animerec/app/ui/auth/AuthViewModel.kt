@@ -27,6 +27,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val authManager = app.authManager
     
     val authState = MutableLiveData<AuthState>(AuthState.Idle)
+
+    /**
+     * True between launching the browser and hearing back. Lives here, not in
+     * the fragment, so it survives the login screen being recreated while the
+     * user is in the browser.
+     */
+    var awaitingBrowser = false
     
     fun isAuthenticated(): Boolean = authManager.isAuthenticated()
     

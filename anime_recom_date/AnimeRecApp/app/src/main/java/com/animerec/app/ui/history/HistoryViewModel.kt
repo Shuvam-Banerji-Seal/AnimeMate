@@ -21,6 +21,9 @@ import com.animerec.app.data.Resource
 import com.animerec.app.models.AnimeContent
 import com.animerec.app.models.ContentType
 import com.animerec.app.util.ErrorLogManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -33,14 +36,46 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
     
     private val _historyItems = MutableLiveData<Resource<List<AnimeContent>>>(Resource.Loading)
     val historyItems: LiveData<Resource<List<AnimeContent>>> = _historyItems
+
+    /**
+     * Selected tabs. They live here, not in the fragment, because the
+     * fragment's view is rebuilt every time the user comes back from Details;
+     * the tabs used to snap back to Anime / Completed while the list showed
+     * whatever had been loaded last.
+     */
+    var contentTab = 0
+    var statusTab = 0
+
+    /** One-off messages for the user, such as a rating that failed to save. */
+    private val _message = com.animerec.app.util.SingleLiveEvent<String>()
+    val message: LiveData<String> = _message
+
+    private var loadJob: Job? = null
+    private var lastType: ContentType? = null
+    private var lastStatus: String? = null
+
+    /** True once a list has been requested, so a rebuilt view doesn't reload it. */
+    fun hasLoaded(): Boolean = lastStatus != null
+
+    /** Reload whatever list is on screen, e.g. after a rating changes. */
+    fun reload() {
+        val type = lastType ?: return
+        val status = lastStatus ?: return
+        loadHistory(type, status)
+    }
     
     /**
      * Load history items for a specific content type and status.
      */
     fun loadHistory(contentType: ContentType, status: String) {
+        // Cancel the previous request: switching tabs quickly used to let a
+        // slow, older response land last and show the wrong list.
+        loadJob?.cancel()
+        lastType = contentType
+        lastStatus = status
         _historyItems.value = Resource.Loading
         
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             try {
                 val result = when (contentType) {
                     ContentType.ANIME -> repository.getAnimeList(status)
@@ -48,7 +83,12 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
                     ContentType.NOVEL -> repository.getNovelList(status)
                 }
                 
+                // The repository turns a cancelled request into an Error, so
+                // check here that a newer load hasn't replaced this one.
+                ensureActive()
                 _historyItems.value = result
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading history", e)
                 ErrorLogManager.logEvent(TAG, "ERROR", "History load failed: ${e.message}")
@@ -69,16 +109,12 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
                 }
                 
                 if (result is Resource.Success) {
-                    // Refresh the list to reflect changes
-                    val status = when {
-                        content.status.contains("watching") -> "watching"
-                        content.status.contains("reading") -> "reading"
-                        content.status.contains("completed") -> "completed"
-                        content.status.contains("on_hold") -> "on_hold"
-                        content.status.contains("dropped") -> "dropped"
-                        else -> "completed"
-                    }
-                    loadHistory(content.type, status)
+                    // Refresh the list the user is looking at. This used to
+                    // guess the list from the item's status text and could
+                    // switch the screen to a different list.
+                    reload()
+                } else if (result is Resource.Error) {
+                    _message.value = "Couldn't save your rating: ${result.message}"
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error rating content", e)
@@ -99,8 +135,11 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
                 }
                 
                 if (result is Resource.Success) {
-                    // Refresh the list to reflect changes
-                    loadHistory(content.type, newStatus)
+                    // Refresh the list on screen; the item drops out of it
+                    // if it moved to another status.
+                    reload()
+                } else if (result is Resource.Error) {
+                    _message.value = "Couldn't update the status: ${result.message}"
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error updating status", e)

@@ -1,5 +1,5 @@
 /*
- * AnimeRec - Anime Recomendación App
+ * AnimeRec - Anime Recommendation App
  * Copyright (C) 2025 Shuvam Banerji Seal
  *
  * Developed by: Shuvam Banerji Seal
@@ -12,19 +12,13 @@ package com.animerec.app.ui.auth
 
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import androidx.lifecycle.MutableLiveData
+import com.animerec.app.AnimeRecApp
 import com.animerec.app.utils.OAuthUtil
 import com.animerec.app.utils.SecureStorage
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Transparent activity that receives the OAuth redirect from
@@ -43,22 +37,14 @@ import kotlinx.coroutines.withContext
  *    is removed from the recents list (because of
  *    `excludeFromRecents="true"` on this activity).
  *
- * The activity is invisible (no UI); it persists in the foreground
- * for ~1 second while the network round-trip completes, then
- * finishes and pops back to MainActivity which is told to render
- * the authenticated state.
+ * The activity is invisible (no UI). It validates the callback, starts the
+ * token exchange in the application scope, brings MainActivity forward and
+ * finishes at once; the login screen shows progress until the exchange
+ * posts its result to [AuthCallbackBus].
  */
 class OAuthCallbackActivity : Activity() {
 
     private val TAG = "OAuthCallbackActivity"
-
-    /**
-     * Per-activity coroutine scope. We use this for the token
-     * exchange instead of `runBlocking` on the main thread (which
-     * would block the UI and could deadlock if the network layer
-     * also uses coroutines). Cancelled in [onDestroy].
-     */
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,11 +59,6 @@ class OAuthCallbackActivity : Activity() {
         if (intent != null) handleIntent(intent)
     }
 
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
-    }
-
     private fun handleIntent(intent: Intent) {
         val uri = intent.data
         if (uri == null) {
@@ -86,8 +67,8 @@ class OAuthCallbackActivity : Activity() {
             return
         }
         if (uri.scheme != "animerec" || uri.host != "auth") {
-            Log.w(TAG, "Ignoring non-OAuth callback URI: $uri")
-            finishWithError("bad_scheme", "Unexpected callback URI: $uri")
+            Log.w(TAG, "Ignoring non-OAuth callback URI (${uri.scheme}://${uri.host})")
+            finishWithError("bad_scheme", "Unexpected sign-in callback")
             return
         }
 
@@ -103,7 +84,7 @@ class OAuthCallbackActivity : Activity() {
         }
 
         if (code.isNullOrEmpty()) {
-            Log.w(TAG, "No auth code in callback URI: $uri")
+            Log.w(TAG, "No auth code in callback URI")
             finishWithError("no_code", "No authorization code in callback")
             return
         }
@@ -116,7 +97,7 @@ class OAuthCallbackActivity : Activity() {
         // browser, where an uncaught throw looks like "the app crashed after I
         // logged in". Surface it as an auth error instead.
         val secureStorage = try {
-            SecureStorage(this)
+            SecureStorage(applicationContext)
         } catch (e: Exception) {
             Log.e(TAG, "SecureStorage unavailable during OAuth callback", e)
             com.animerec.app.util.ErrorLogManager.logEvent(
@@ -131,19 +112,19 @@ class OAuthCallbackActivity : Activity() {
             return
         }
         val expectedState = secureStorage.getString(LoginFragment.STATE_KEY)
-        if (expectedState.isNullOrEmpty() || expectedState != state) {
-            Log.w(TAG, "State mismatch: expected=$expectedState actual=$state")
-            // One-shot clear (whether the state matched or not, it's been used)
-            secureStorage.remove(LoginFragment.STATE_KEY)
+        if (expectedState.isEmpty() || expectedState != state) {
+            // Never log the values: the state guards the login in progress.
+            Log.w(TAG, "State mismatch (expected present=${expectedState.isNotEmpty()})")
+            // The stored state is deliberately NOT cleared here. Any app can fire
+            // an animerec://auth link, so clearing on a mismatch let a stray or
+            // forged link cancel the user's real sign-in that was still in the
+            // browser. A matching callback still consumes it (below).
             finishWithError(
                 "state_mismatch",
                 "Auth state mismatch (possible CSRF). Please try again."
             )
             return
         }
-        // State OK — clear it now (one-shot) so a re-used URI can't match.
-        secureStorage.remove(LoginFragment.STATE_KEY)
-
         // Pull the code verifier.
         val codeVerifier = secureStorage.getString(SecureStorage.CODE_VERIFIER_KEY)
         if (codeVerifier.isNullOrEmpty()) {
@@ -154,22 +135,30 @@ class OAuthCallbackActivity : Activity() {
             return
         }
 
-        // Hand off to AuthManager for the actual network exchange. Use
-        // a coroutine instead of `runBlocking` so the main thread is
-        // free to handle UI events (e.g. user taps Back, system
-        // sends lifecycle callback, etc.).
-        scope.launch {
+        // Hand off to AuthManager for the actual network exchange.
+        //
+        // This runs in the application scope, not this Activity's scope. The
+        // authorization code can be used once only, and this invisible Activity
+        // can be destroyed at any moment (rotation, the user switching apps).
+        // Cancelling the exchange half-way used to strand the user: no tokens, no
+        // result posted, a spinner forever, and a code that can't be retried.
+        //
+        // We also stop waiting here: MainActivity is brought forward straight
+        // away and the login screen shows "Finishing sign-in…" from the
+        // Exchanging event, rather than the user staring at the browser.
+        val app = application as AnimeRecApp
+        // The state is single-use: consume it now so the same link can't be replayed.
+        secureStorage.remove(LoginFragment.STATE_KEY)
+        AuthCallbackBus.postExchanging()
+        app.applicationScope.launch {
             val result = try {
-                val authManager = com.animerec.app.auth.AuthManager(this@OAuthCallbackActivity)
-                withContext(Dispatchers.IO) {
-                    authManager.exchangeCodeForTokens(code, codeVerifier)
-                }
+                app.authManager.exchangeCodeForTokens(code, codeVerifier)
             } catch (e: Exception) {
                 Log.e(TAG, "Exception during token exchange", e)
                 com.animerec.app.util.ErrorLogManager.logEvent(
                     TAG,
                     "ERROR",
-                    "Token exchange exception: ${e.javaClass.simpleName} ${e.message}"
+                    "Token exchange exception: ${e.javaClass.simpleName}"
                 )
                 false
             }
@@ -177,26 +166,23 @@ class OAuthCallbackActivity : Activity() {
             if (result) {
                 // Clear the verifier (one-shot).
                 secureStorage.remove(SecureStorage.CODE_VERIFIER_KEY)
-                Log.d(TAG, "Token exchange succeeded; bringing main to front")
+                Log.d(TAG, "Token exchange succeeded")
                 // **Belt-and-braces persistence**: also write a
                 // pending-auth-success flag to SecureStorage. This is
                 // redundant with [AuthCallbackBus.postSuccess] in the
-                // happy case, but it survives the worst-case scenario
-                // where (a) the process is killed between bus-post
-                // and main-activity-resume, or (b) the MainActivity /
-                // LoginFragment is destroyed and recreated between
-                // bus-post and observer-rebind. The fragment checks
-                // this flag in onResume and triggers navigation if
-                // it's set, then clears it.
+                // happy case, but it survives the case where the login
+                // screen is destroyed and recreated between the bus-post and
+                // the observer re-binding. LoginFragment checks this flag in
+                // onResume and navigates if it's set, then clears it.
                 secureStorage.putBoolean(PENDING_AUTH_SUCCESS_KEY, true)
                 AuthCallbackBus.postSuccess()
             } else {
                 Log.w(TAG, "Token exchange failed")
                 AuthCallbackBus.postError("exchange_failed", "Token exchange failed")
             }
-            bringMainToFront()
-            finish()
         }
+        bringMainToFront()
+        finish()
     }
 
     private fun finishWithError(code: String, message: String) {
@@ -275,8 +261,17 @@ class OAuthCallbackActivity : Activity() {
  * would re-launch the activity on the wrong process).
  */
 object AuthCallbackBus {
-    private val _events = MutableLiveData<AuthCallbackEvent>()
-    val events: androidx.lifecycle.LiveData<AuthCallbackEvent> = _events
+    // Nullable so a handled event can be cleared. Plain LiveData replays its
+    // last value to every new observer, so without clearing, a Success from an
+    // earlier login was replayed to the login screen after a logout and sent the
+    // signed-out user straight back to Home; an old error reappeared the same way.
+    private val _events = MutableLiveData<AuthCallbackEvent?>()
+    val events: androidx.lifecycle.LiveData<AuthCallbackEvent?> = _events
+
+    /** The browser returned a code and we are exchanging it for tokens. */
+    fun postExchanging() {
+        _events.postValue(AuthCallbackEvent.Exchanging)
+    }
 
     fun postSuccess() {
         _events.postValue(AuthCallbackEvent.Success)
@@ -285,9 +280,16 @@ object AuthCallbackBus {
     fun postError(code: String, message: String) {
         _events.postValue(AuthCallbackEvent.Error(code, message))
     }
+
+    /** Mark the current event as handled so it is not delivered again. */
+    @androidx.annotation.MainThread
+    fun consume() {
+        _events.value = null
+    }
 }
 
 sealed class AuthCallbackEvent {
+    data object Exchanging : AuthCallbackEvent()
     data object Success : AuthCallbackEvent()
     data class Error(val code: String, val message: String) : AuthCallbackEvent()
 }
