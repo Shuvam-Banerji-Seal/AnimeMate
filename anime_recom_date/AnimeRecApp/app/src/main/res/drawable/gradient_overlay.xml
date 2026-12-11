@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Author: Shuvam Banerji Seal | AnimeMate | MIT License -->
-<!-- Darkens the bottom of the cover so the title on top of it stays readable.
-     This file used to be an empty selector, so the overlay drew nothing. -->
+<!-- Neutral placeholder for cover images while they load (and when a title
+     has no cover). It used to be an empty selector, which left a blank gap.
+     A plain colour, not a theme attribute, because Glide may inflate it
+     without the activity theme. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <gradient
-        android:angle="270"
-        android:endColor="#B3000000"
-        android:startColor="#00000000"
-        android:type="linear" />
+    <solid android:color="#33808080" />
 </shape>

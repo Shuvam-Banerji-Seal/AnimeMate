@@ -358,7 +358,11 @@ class ProfileFragment : Fragment() {
         com.animerec.app.ui.auth.AuthCallbackBus.consume()
         
         // Navigate to login screen
-        findNavController().navigate(R.id.action_profileFragment_to_loginFragment)
+        val navController = findNavController()
+        navController.navigate(R.id.action_profileFragment_to_loginFragment)
+        // Drop the saved tab screens (Watchlist, History, Search...) so the
+        // next account doesn't get this account's lists restored.
+        navController.clearBackStack(R.id.homeFragment)
     }
 
     override fun onDestroyView() {

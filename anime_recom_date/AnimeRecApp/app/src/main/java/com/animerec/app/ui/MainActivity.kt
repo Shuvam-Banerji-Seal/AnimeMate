@@ -253,6 +253,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.login_session_expired, Toast.LENGTH_LONG).show()
                 try {
                     navController.navigate(R.id.action_global_loginFragment)
+                    navController.clearBackStack(R.id.homeFragment)
                 } catch (e: IllegalArgumentException) {
                     Log.e(TAG, "Could not navigate to login after session expiry", e)
                 }

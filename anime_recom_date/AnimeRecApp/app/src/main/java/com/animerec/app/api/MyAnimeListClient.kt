@@ -110,7 +110,8 @@ class MyAnimeListClient(private val context: Context) {
     fun clearCache() {
         // Responses are not cached at this layer (the unused caching helper was
         // removed); OkHttp's connection pool holds no account data. Kept so
-        // logout can call it without knowing that.
-        okHttpClient.connectionPool.evictAll()
+        // logout can call it without knowing that. Don't evict the pool
+        // here: logout runs on the main thread, and closing TLS sockets there
+        // throws NetworkOnMainThreadException.
     }
 }

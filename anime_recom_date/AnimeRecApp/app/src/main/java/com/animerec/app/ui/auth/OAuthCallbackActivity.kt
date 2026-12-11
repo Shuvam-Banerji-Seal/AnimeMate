@@ -97,7 +97,7 @@ class OAuthCallbackActivity : Activity() {
         // browser, where an uncaught throw looks like "the app crashed after I
         // logged in". Surface it as an auth error instead.
         val secureStorage = try {
-            SecureStorage(this)
+            SecureStorage(applicationContext)
         } catch (e: Exception) {
             Log.e(TAG, "SecureStorage unavailable during OAuth callback", e)
             com.animerec.app.util.ErrorLogManager.logEvent(

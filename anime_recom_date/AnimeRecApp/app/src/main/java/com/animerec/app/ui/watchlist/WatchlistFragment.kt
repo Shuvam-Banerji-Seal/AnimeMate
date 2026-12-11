@@ -115,11 +115,9 @@ class WatchlistFragment : Fragment(), WatchlistAdapter.OnItemClickListener {
             android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_LONG).show()
         }
 
-        // The ViewModel keeps the list across rotation and trips to Details,
-        // so only load when nothing has been requested yet.
-        if (!viewModel.hasLoaded()) {
-            loadWatchlist(contentTypeFor(viewModel.selectedTab))
-        }
+        // Reload each time the view is built, so a status changed in Details
+        // shows up. The selected tab itself comes from the ViewModel.
+        loadWatchlist(contentTypeFor(viewModel.selectedTab))
     }
 
     private fun contentTypeFor(tabPosition: Int): ContentType = when (tabPosition) {

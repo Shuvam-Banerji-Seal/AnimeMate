@@ -23,6 +23,7 @@ import com.animerec.app.models.ContentType
 import com.animerec.app.util.ErrorLogManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -82,6 +83,9 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
                     ContentType.NOVEL -> repository.getNovelList(status)
                 }
                 
+                // The repository turns a cancelled request into an Error, so
+                // check here that a newer load hasn't replaced this one.
+                ensureActive()
                 _historyItems.value = result
             } catch (e: CancellationException) {
                 throw e

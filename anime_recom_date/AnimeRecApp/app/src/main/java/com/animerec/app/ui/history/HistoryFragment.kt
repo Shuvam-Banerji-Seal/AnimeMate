@@ -121,11 +121,9 @@ class HistoryFragment : Fragment(), HistoryAdapter.OnItemClickListener {
             android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_LONG).show()
         }
 
-        // The ViewModel keeps the list across rotation and trips to Details,
-        // so only load when nothing has been requested yet.
-        if (!viewModel.hasLoaded()) {
-            loadCurrent()
-        }
+        // Reload each time the view is built, so a rating or status changed
+        // in Details shows up. The tabs themselves come from the ViewModel.
+        loadCurrent()
     }
 
     private fun setupContentTypeTabs() {

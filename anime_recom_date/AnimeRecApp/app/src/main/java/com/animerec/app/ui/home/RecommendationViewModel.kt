@@ -98,8 +98,10 @@ class RecommendationViewModel(application: Application) : AndroidViewModel(appli
      */
     private val fetchRound = java.util.concurrent.atomic.AtomicInteger(0)
 
+    // Starts at 30 so it never matches the first load's size of 20, which
+    // would return that first page again from the cache.
     private fun nextPageSize(): Int =
-        (10 + 10 * fetchRound.getAndIncrement()).coerceAtMost(100)
+        (30 + 10 * fetchRound.getAndIncrement()).coerceAtMost(100)
 
     // ── Undo ────────────────────────────────────────────────────────────
     /** The last swipe, retained so it can be reversed. Null once undone. */

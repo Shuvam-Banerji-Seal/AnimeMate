@@ -24,6 +24,7 @@ import com.animerec.app.util.ErrorLogManager
 import com.animerec.app.util.SingleLiveEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -71,6 +72,9 @@ class WatchlistViewModel(application: Application) : AndroidViewModel(applicatio
                     ContentType.NOVEL -> repository.getNovelWatchlist()
                 }
                 
+                // The repository turns a cancelled request into an Error, so
+                // check here that a newer load hasn't replaced this one.
+                ensureActive()
                 _watchlistItems.value = result
             } catch (e: CancellationException) {
                 throw e
